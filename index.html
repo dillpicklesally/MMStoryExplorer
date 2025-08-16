@@ -95,6 +95,9 @@
                         <button class="toggle-btn active" data-view="dates">By Date</button>
                         <button class="toggle-btn" data-view="users">By User</button>
                         <button class="toggle-btn" data-view="profiles">Profile Snapshots</button>
+                        <button class="toggle-btn" data-view="reshare-analytics">Reshare Analytics</button>
+                        <button class="toggle-btn" data-view="reshares-by-user">Reshares by User</button>
+                        <button class="toggle-btn" data-view="reshared-users-stories">Reshared Users' Stories</button>
                     </div>
                 </header>
                 
@@ -108,6 +111,55 @@
                 
                 <div id="profiles-view" class="content-view">
                     <div id="profiles-list" class="profiles-list"></div>
+                </div>
+                
+                <div id="reshare-analytics-view" class="content-view">
+                    <div class="analytics-header">
+                        <h2>Reshare Analytics for @medicalmedium</h2>
+                        <p class="analytics-subtitle">Analysis of reshared content and trending users</p>
+                    </div>
+                    <div class="analytics-content">
+                        <div class="analytics-stats">
+                            <div class="stat-card">
+                                <div class="stat-value" id="total-reshares">0</div>
+                                <div class="stat-label">Total Reshares</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="unique-reshares">0</div>
+                                <div class="stat-label">Unique Users</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="avg-reshares-per-user">0</div>
+                                <div class="stat-label">Avg per User</div>
+                            </div>
+                        </div>
+                        <div class="analytics-charts">
+                            <div class="chart-section">
+                                <h3>Most Frequently Reshared Users</h3>
+                                <div id="frequency-chart" class="frequency-chart"></div>
+                            </div>
+                            <div class="chart-section">
+                                <h3>Reshare Mentions Over Time (Top 15)</h3>
+                                <canvas id="timeline-chart" class="timeline-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="reshares-by-user-view" class="content-view">
+                    <div class="reshares-header">
+                        <h2>Reshares by @medicalmedium</h2>
+                        <p class="reshares-subtitle">Chronological view of all reshared stories</p>
+                    </div>
+                    <div id="reshares-list" class="reshares-list"></div>
+                </div>
+                
+                <div id="reshared-users-stories-view" class="content-view">
+                    <div class="reshared-users-stories-header">
+                        <h2>Reshared Users' Stories</h2>
+                        <p class="reshared-users-stories-subtitle">Stories from AllResharedUserStories organized by date</p>
+                    </div>
+                    <div id="reshared-users-stories-list" class="dates-grid"></div>
                 </div>
                 
                 <div id="date-users-view" class="content-view">

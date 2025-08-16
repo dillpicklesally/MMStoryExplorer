@@ -230,9 +230,9 @@ class CanvasExportHandler {
             ctx.drawImage(profileImg, profileX, profileY, profileSize, profileSize);
             ctx.restore();
 
-            // Add white border around profile picture
+            // Add prominent white border around profile picture
             ctx.strokeStyle = 'white';
-            ctx.lineWidth = 4;
+            ctx.lineWidth = 6;
             ctx.beginPath();
             ctx.arc(profileX + profileSize/2, profileY + profileSize/2, profileSize/2, 0, Math.PI * 2);
             ctx.stroke();
@@ -244,18 +244,18 @@ class CanvasExportHandler {
             ctx.fill();
 
             ctx.strokeStyle = 'white';
-            ctx.lineWidth = 4;
+            ctx.lineWidth = 6;
             ctx.stroke();
         }
 
-        // Set up text shadow for all text
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetX = 2;
-        ctx.shadowOffsetY = 2;
+        // Set up enhanced text drop shadow for better visibility
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 3;
 
-        // Draw username text
-        ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        // Draw username text with Instagram-like font
+        ctx.font = 'bold 36px "Proxima Nova", "Helvetica Neue", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
         ctx.fillStyle = 'white';
         ctx.textBaseline = 'middle';
         
@@ -287,8 +287,8 @@ class CanvasExportHandler {
             ctx.lineTo(iconX + iconSize/2 + iconSize/4, iconY + iconSize/4);
             ctx.stroke();
             
-            // Draw original username text
-            ctx.font = 'normal 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            // Draw original username text with Instagram-like font
+            ctx.font = 'normal 30px "Proxima Nova", "Helvetica Neue", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
             ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
             ctx.textBaseline = 'middle';
             

@@ -1,3 +1,6 @@
+# SSL certificates
+ssl/
+
 # macOS system files
 .DS_Store
 ._*

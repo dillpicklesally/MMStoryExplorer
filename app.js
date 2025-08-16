@@ -9,6 +9,7 @@ class StoryArchiveExplorer {
         this.profilePictures = new Map(); // Map of username -> profile picture URL
         this.avatarFiles = new Map(); // Map of filename -> file object
         this.profileSnapshots = new Map(); // Map of username -> profile snapshots
+        this.resharedUsersStories = new Map(); // Map of date -> reshared stories from AllResharedUserStories
         this.exportHandler = null; // Will be initialized based on availability
         
         this.initializeEventListeners();
@@ -456,8 +457,16 @@ class StoryArchiveExplorer {
             const path = file.webkitRelativePath;
             const parts = path.split('/');
             const dateFolder = parts[1];
-            const userFolder = parts[2];
+            let userFolder = parts[2];
             const filename = parts[parts.length - 1];
+            
+            // Handle AllResharedUserStories special case
+            if (userFolder === 'AllResharedUserStories' && parts.length >= 5) {
+                // For AllResharedUserStories, the actual user is in parts[3]
+                const actualUser = parts[3];
+                // Store these in a special key to process them differently
+                userFolder = `AllResharedUserStories:${actualUser}`;
+            }
             
             // Initialize structure
             if (!structure[dateFolder]) {
@@ -510,25 +519,61 @@ class StoryArchiveExplorer {
             const stories = [];
             
             Object.entries(users).forEach(([username, files]) => {
-                files.forEach(fileData => {
-                    const story = {
-                        username: username,
-                        file: fileData.file,
-                        type: this.getMediaType(fileData.filename),
-                        filename: fileData.filename,
-                        date: date,
-                        path: fileData.path,
-                        reshareInfo: this.extractReshareInfo(username, fileData.filename)
-                    };
+                // Special handling for AllResharedUserStories folder
+                if (username.startsWith('AllResharedUserStories:')) {
+                    // Extract the actual username from the key
+                    const actualUsername = username.split(':')[1];
                     
-                    stories.push(story);
-                    
-                    // Add to user stories map
-                    if (!this.userStories.has(username)) {
-                        this.userStories.set(username, []);
-                    }
-                    this.userStories.get(username).push(story);
-                });
+                    files.forEach(fileData => {
+                        const story = {
+                            username: 'medicalmedium', // These are reshared BY medicalmedium
+                            file: fileData.file,
+                            type: this.getMediaType(fileData.filename),
+                            filename: fileData.filename,
+                            date: date,
+                            path: fileData.path,
+                            reshareInfo: {
+                                originalUser: actualUsername,
+                                isFromAllResharedFolder: true
+                            }
+                        };
+                        
+                        stories.push(story);
+                        
+                        // Add to medicalmedium stories since these are reshared BY medicalmedium
+                        if (!this.userStories.has('medicalmedium')) {
+                            this.userStories.set('medicalmedium', []);
+                        }
+                        this.userStories.get('medicalmedium').push(story);
+                        
+                        // Also store separately for the Reshared Users' Stories tab
+                        if (!this.resharedUsersStories.has(date)) {
+                            this.resharedUsersStories.set(date, []);
+                        }
+                        this.resharedUsersStories.get(date).push(story);
+                    });
+                } else {
+                    // Normal processing for other folders
+                    files.forEach(fileData => {
+                        const story = {
+                            username: username,
+                            file: fileData.file,
+                            type: this.getMediaType(fileData.filename),
+                            filename: fileData.filename,
+                            date: date,
+                            path: fileData.path,
+                            reshareInfo: this.extractReshareInfo(username, fileData.filename)
+                        };
+                        
+                        stories.push(story);
+                        
+                        // Add to user stories map
+                        if (!this.userStories.has(username)) {
+                            this.userStories.set(username, []);
+                        }
+                        this.userStories.get(username).push(story);
+                    });
+                }
             });
             
             if (stories.length > 0) {
@@ -537,6 +582,11 @@ class StoryArchiveExplorer {
         });
         
         console.log(`Processed ${this.archives.size} dates with ${this.userStories.size} users`);
+        
+        // Debug: Log reshared stories count
+        const medicalMediumStories = this.userStories.get('medicalmedium') || [];
+        const resharedCount = medicalMediumStories.filter(s => s.reshareInfo && s.reshareInfo.isFromAllResharedFolder).length;
+        console.log(`Found ${resharedCount} stories from AllResharedUserStories folder`);
     }
     
     isMediaFile(filename) {
@@ -547,6 +597,13 @@ class StoryArchiveExplorer {
     getMediaType(filename) {
         const videoExtensions = ['.mp4', '.mov', '.webm'];
         return videoExtensions.some(ext => filename.toLowerCase().endsWith(ext)) ? 'video' : 'image';
+    }
+    
+    extractUsernameFromResharedFile(filename) {
+        // Extract username from files in AllResharedUserStories folder
+        // Expected format: username_story_YYYYMMDD_XX.jpg or similar
+        const match = filename.match(/^([^_]+)_/);
+        return match ? match[1] : null;
     }
     
     extractReshareInfo(username, filename) {
@@ -601,6 +658,9 @@ class StoryArchiveExplorer {
         this.renderDatesList();
         this.renderUsersList();
         this.renderProfilesList();
+        this.renderReshareAnalytics();
+        this.renderResharesByUser();
+        this.renderResharedUsersStories();
     }
     
     renderDatesList() {
@@ -991,6 +1051,15 @@ class StoryArchiveExplorer {
             view.classList.remove('active');
         });
         document.getElementById(`${viewType}-view`).classList.add('active');
+        
+        // Refresh analytics data when switching to analytics tabs
+        if (viewType === 'reshare-analytics') {
+            this.renderReshareAnalytics();
+        } else if (viewType === 'reshares-by-user') {
+            this.renderResharesByUser();
+        } else if (viewType === 'reshared-users-stories') {
+            this.renderResharedUsersStories();
+        }
     }
     
     showUsersForDate(date) {
@@ -1851,18 +1920,18 @@ class StoryArchiveExplorer {
             ctx.fill();
 
             ctx.strokeStyle = 'white';
-            ctx.lineWidth = 4;
+            ctx.lineWidth = 6;
             ctx.stroke();
         }
 
-        // Set up text shadow for all text
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetX = 2;
-        ctx.shadowOffsetY = 2;
+        // Set up enhanced text drop shadow for better visibility
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 3;
 
-        // Draw username text
-        ctx.font = 'bold 36px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        // Draw username text with Instagram-like font
+        ctx.font = 'bold 36px "Proxima Nova", "Helvetica Neue", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
         ctx.fillStyle = 'white';
         ctx.textBaseline = 'middle';
         
@@ -1894,8 +1963,8 @@ class StoryArchiveExplorer {
             ctx.lineTo(iconX + iconSize/2 + iconSize/4, iconY + iconSize/4);
             ctx.stroke();
             
-            // Draw original username text
-            ctx.font = 'normal 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+            // Draw original username text with Instagram-like font
+            ctx.font = 'normal 30px "Proxima Nova", "Helvetica Neue", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
             ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
             ctx.textBaseline = 'middle';
             
@@ -2321,6 +2390,528 @@ class StoryArchiveExplorer {
             this.currentSnapshotIndex++;
             await this.showCurrentProfileSnapshot(this.currentProfileUsername);
         }
+    }
+    
+    renderReshareAnalytics() {
+        const analyticsView = document.getElementById('reshare-analytics-view');
+        if (!analyticsView) return;
+
+        // Get all medicalmedium stories with reshare info
+        const medicalMediumStories = this.userStories.get('medicalmedium') || [];
+        const reshareStories = medicalMediumStories.filter(story => story.reshareInfo);
+        
+        if (reshareStories.length === 0) {
+            this.renderEmptyReshareAnalytics();
+            return;
+        }
+
+        // Calculate frequency statistics
+        const userFrequency = new Map();
+        const userTimelineData = new Map();
+
+        reshareStories.forEach(story => {
+            const originalUser = story.reshareInfo.originalUser;
+            
+            // Count frequency
+            userFrequency.set(originalUser, (userFrequency.get(originalUser) || 0) + 1);
+            
+            // Timeline data
+            if (!userTimelineData.has(originalUser)) {
+                userTimelineData.set(originalUser, new Map());
+            }
+            const userTimeline = userTimelineData.get(originalUser);
+            userTimeline.set(story.date, (userTimeline.get(story.date) || 0) + 1);
+        });
+
+        // Update statistics
+        this.updateReshareStats(reshareStories.length, userFrequency.size, userFrequency);
+
+        // Render frequency chart
+        this.renderFrequencyChart(userFrequency);
+
+        // Render timeline chart
+        this.renderTimelineChart(userTimelineData);
+    }
+
+    renderEmptyReshareAnalytics() {
+        const frequencyChart = document.getElementById('frequency-chart');
+        const timelineChart = document.getElementById('timeline-chart');
+        
+        frequencyChart.innerHTML = `
+            <div class="empty-analytics">
+                <div class="empty-analytics-icon">📊</div>
+                <div class="empty-analytics-title">No Reshare Data</div>
+                <div>No reshared stories found for @medicalmedium</div>
+            </div>
+        `;
+        
+        const canvas = timelineChart;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#a0a0a0';
+        ctx.font = '16px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('No data available', canvas.width / 2, canvas.height / 2);
+    }
+
+    updateReshareStats(totalReshares, uniqueUsers, userFrequency) {
+        document.getElementById('total-reshares').textContent = totalReshares.toLocaleString();
+        document.getElementById('unique-reshares').textContent = uniqueUsers;
+        
+        const avgPerUser = uniqueUsers > 0 ? (totalReshares / uniqueUsers).toFixed(1) : '0';
+        document.getElementById('avg-reshares-per-user').textContent = avgPerUser;
+    }
+
+    renderFrequencyChart(userFrequency) {
+        const frequencyChart = document.getElementById('frequency-chart');
+        frequencyChart.innerHTML = '';
+
+        // Sort users by frequency (descending)
+        const sortedUsers = Array.from(userFrequency.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 20); // Show top 20
+
+        const maxCount = sortedUsers[0]?.[1] || 1;
+
+        sortedUsers.forEach(([username, count], index) => {
+            const profilePic = this.getProfilePicture(username);
+            const percentage = (count / maxCount) * 100;
+
+            const item = document.createElement('div');
+            item.className = 'frequency-item';
+            item.innerHTML = `
+                <div class="frequency-rank">${index + 1}</div>
+                <div class="frequency-avatar" style="${profilePic ? `background-image: url('${profilePic}');` : ''}"></div>
+                <div class="frequency-info">
+                    <div class="frequency-username">@${username}</div>
+                    <div class="frequency-stats">${count} reshares</div>
+                </div>
+                <div class="frequency-bar-container">
+                    <div class="frequency-bar" style="width: ${percentage}%"></div>
+                </div>
+                <div class="frequency-count">${count}</div>
+            `;
+
+            item.addEventListener('click', () => {
+                this.showResharesBySpecificUser(username);
+            });
+
+            frequencyChart.appendChild(item);
+        });
+    }
+
+    renderTimelineChart(userTimelineData) {
+        const canvas = document.getElementById('timeline-chart');
+        const ctx = canvas.getContext('2d');
+        
+        // Set canvas size
+        canvas.width = canvas.offsetWidth;
+        canvas.height = 400;
+        
+        // Clear canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Get top 15 users by total reshares
+        const userTotals = new Map();
+        userTimelineData.forEach((timeline, username) => {
+            const total = Array.from(timeline.values()).reduce((sum, count) => sum + count, 0);
+            userTotals.set(username, total);
+        });
+
+        const top15Users = Array.from(userTotals.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 15)
+            .map(([username]) => username);
+
+        if (top15Users.length === 0) {
+            ctx.fillStyle = '#a0a0a0';
+            ctx.font = '16px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('No timeline data available', canvas.width / 2, canvas.height / 2);
+            return;
+        }
+
+        // Get all dates and sort them
+        const allDates = new Set();
+        userTimelineData.forEach(timeline => {
+            timeline.forEach((count, date) => allDates.add(date));
+        });
+        const sortedDates = Array.from(allDates).sort();
+
+        if (sortedDates.length === 0) return;
+
+        // Chart dimensions
+        const padding = 60;
+        const chartWidth = canvas.width - 2 * padding;
+        const chartHeight = canvas.height - 2 * padding;
+
+        // Find max count for y-axis scaling
+        let maxCount = 0;
+        userTimelineData.forEach(timeline => {
+            timeline.forEach(count => {
+                maxCount = Math.max(maxCount, count);
+            });
+        });
+
+        // Draw axes
+        ctx.strokeStyle = '#2a2a2a';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padding, padding);
+        ctx.lineTo(padding, padding + chartHeight);
+        ctx.lineTo(padding + chartWidth, padding + chartHeight);
+        ctx.stroke();
+
+        // Draw lines for each user
+        const colors = [
+            '#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57',
+            '#ff9ff3', '#54a0ff', '#5f27cd', '#00d2d3', '#ff9f43',
+            '#686de0', '#4834d4', '#00a085', '#fc5c65', '#26de81'
+        ];
+
+        top15Users.forEach((username, userIndex) => {
+            const timeline = userTimelineData.get(username);
+            if (!timeline) return;
+
+            const color = colors[userIndex % colors.length];
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+
+            let firstPoint = true;
+            sortedDates.forEach((date, dateIndex) => {
+                const count = timeline.get(date) || 0;
+                const x = padding + (dateIndex / (sortedDates.length - 1)) * chartWidth;
+                const y = padding + chartHeight - (count / maxCount) * chartHeight;
+
+                if (firstPoint) {
+                    ctx.moveTo(x, y);
+                    firstPoint = false;
+                } else {
+                    ctx.lineTo(x, y);
+                }
+
+                // Draw point
+                ctx.fillRect(x - 2, y - 2, 4, 4);
+            });
+
+            ctx.stroke();
+
+            // Draw legend item
+            const legendY = padding + userIndex * 20;
+            if (legendY < canvas.height - padding) {
+                ctx.fillStyle = color;
+                ctx.fillRect(canvas.width - padding + 10, legendY, 12, 12);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px -apple-system, BlinkMacSystemFont, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(`@${username}`, canvas.width - padding + 25, legendY + 9);
+            }
+        });
+
+        // Draw y-axis labels
+        ctx.fillStyle = '#a0a0a0';
+        ctx.font = '12px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'right';
+        for (let i = 0; i <= 5; i++) {
+            const value = (maxCount * i / 5).toFixed(0);
+            const y = padding + chartHeight - (i / 5) * chartHeight;
+            ctx.fillText(value, padding - 10, y + 4);
+        }
+
+        // Draw x-axis labels (simplified - show first, middle, last)
+        ctx.textAlign = 'center';
+        if (sortedDates.length >= 3) {
+            [0, Math.floor(sortedDates.length / 2), sortedDates.length - 1].forEach(index => {
+                const date = sortedDates[index];
+                const x = padding + (index / (sortedDates.length - 1)) * chartWidth;
+                const formattedDate = `${date.substring(4, 6)}/${date.substring(6, 8)}`;
+                ctx.fillText(formattedDate, x, canvas.height - padding + 15);
+            });
+        }
+    }
+
+    renderResharesByUser() {
+        const resharesList = document.getElementById('reshares-list');
+        if (!resharesList) return;
+
+        // Get all medicalmedium stories with reshare info
+        const medicalMediumStories = this.userStories.get('medicalmedium') || [];
+        const reshareStories = medicalMediumStories.filter(story => story.reshareInfo);
+
+        if (reshareStories.length === 0) {
+            resharesList.innerHTML = `
+                <div class="empty-analytics">
+                    <div class="empty-analytics-icon">🔄</div>
+                    <div class="empty-analytics-title">No Reshared Stories</div>
+                    <div>No reshared stories found for @medicalmedium</div>
+                </div>
+            `;
+            return;
+        }
+
+        // Sort chronologically (newest first)
+        const sortedStories = [...reshareStories].sort((a, b) => {
+            const dateCompare = b.date.localeCompare(a.date);
+            if (dateCompare !== 0) return dateCompare;
+            return b.filename.localeCompare(a.filename);
+        });
+
+        resharesList.innerHTML = '';
+
+        sortedStories.forEach(story => {
+            const item = document.createElement('div');
+            item.className = 'reshare-item';
+
+            // Create preview thumbnail
+            let previewContent = '';
+            if (story.type === 'image') {
+                previewContent = `<img src="${story.url || URL.createObjectURL(story.file)}" alt="Preview">`;
+            } else if (story.type === 'video') {
+                previewContent = `<video muted><source src="${story.url || URL.createObjectURL(story.file)}"></video>`;
+            }
+
+            const profilePic = this.getProfilePicture(story.reshareInfo.originalUser);
+            const formattedDate = this.formatStoryDate(story.date);
+
+            item.innerHTML = `
+                <div class="reshare-preview">${previewContent}</div>
+                <div class="reshare-details">
+                    <div class="reshare-primary">
+                        <svg class="reshare-icon-small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M17 1l4 4-4 4"></path>
+                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                            <path d="M7 23l-4-4 4-4"></path>
+                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                        </svg>
+                        Reshared from @${story.reshareInfo.originalUser}
+                    </div>
+                    <div class="reshare-secondary">
+                        <div class="reshare-date">${formattedDate}</div>
+                        <div>${story.type === 'video' ? 'Video' : 'Photo'}</div>
+                    </div>
+                </div>
+                <div class="reshare-arrow">→</div>
+            `;
+
+            item.addEventListener('click', () => {
+                // Open this specific story in the modal
+                this.openSpecificReshareStory(story);
+            });
+
+            resharesList.appendChild(item);
+        });
+    }
+
+    openSpecificReshareStory(story) {
+        // Create a single-story group
+        this.groupedStories = [{
+            username: 'medicalmedium',
+            stories: [story]
+        }];
+        this.currentGroupIndex = 0;
+        this.currentStories = [story];
+        this.currentStoryIndex = 0;
+        this.showStoryModal();
+    }
+
+    showResharesBySpecificUser(username) {
+        // Filter reshare stories by specific original user
+        const medicalMediumStories = this.userStories.get('medicalmedium') || [];
+        const userReshares = medicalMediumStories.filter(story => 
+            story.reshareInfo && story.reshareInfo.originalUser === username
+        );
+
+        if (userReshares.length === 0) return;
+
+        // Sort chronologically
+        const sortedStories = [...userReshares].sort((a, b) => {
+            const dateCompare = a.date.localeCompare(b.date);
+            if (dateCompare !== 0) return dateCompare;
+            return a.filename.localeCompare(b.filename);
+        });
+
+        // Open in story viewer
+        this.groupedStories = [{
+            username: 'medicalmedium',
+            stories: sortedStories
+        }];
+        this.currentGroupIndex = 0;
+        this.currentStories = sortedStories;
+        this.currentStoryIndex = 0;
+        this.showStoryModal();
+    }
+    
+    renderResharedUsersStories() {
+        const resharedUsersStoriesList = document.getElementById('reshared-users-stories-list');
+        if (!resharedUsersStoriesList) return;
+        
+        resharedUsersStoriesList.innerHTML = '';
+        resharedUsersStoriesList.className = 'dates-list'; // Use same layout as dates view
+        
+        // Check if we have any reshared stories
+        if (this.resharedUsersStories.size === 0) {
+            resharedUsersStoriesList.innerHTML = `
+                <div class="empty-analytics">
+                    <div class="empty-analytics-icon">📁</div>
+                    <div class="empty-analytics-title">No Reshared Users' Stories</div>
+                    <div>No stories found in AllResharedUserStories folder</div>
+                </div>
+            `;
+            return;
+        }
+        
+        // Sort dates in descending order
+        const sortedDates = Array.from(this.resharedUsersStories.keys()).sort((a, b) => b.localeCompare(a));
+        
+        sortedDates.forEach(date => {
+            const stories = this.resharedUsersStories.get(date);
+            
+            // Format YYYYMMDD to readable date
+            const year = date.substring(0, 4);
+            const month = date.substring(4, 6);
+            const day = date.substring(6, 8);
+            const formattedDate = new Date(`${year}-${month}-${day}`).toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric'
+            });
+            
+            // Group stories by original user (the users whose stories were reshared)
+            const userStoriesMap = new Map();
+            stories.forEach(story => {
+                const originalUser = story.reshareInfo.originalUser;
+                if (!userStoriesMap.has(originalUser)) {
+                    userStoriesMap.set(originalUser, []);
+                }
+                userStoriesMap.get(originalUser).push(story);
+            });
+            
+            // Sort users by story count (descending), then alphabetically
+            const sortedUsers = Array.from(userStoriesMap.entries()).sort((a, b) => {
+                const countDiff = b[1].length - a[1].length;
+                if (countDiff !== 0) return countDiff;
+                return a[0].toLowerCase().localeCompare(b[0].toLowerCase());
+            });
+            
+            // Create expandable date item
+            const dateItem = document.createElement('div');
+            dateItem.className = 'date-list-item';
+            
+            const uniqueUsers = new Set(stories.map(s => s.reshareInfo.originalUser));
+            
+            dateItem.innerHTML = `
+                <div class="date-list-header">
+                    <div class="date-list-info">
+                        <div class="date-list-title">${formattedDate}</div>
+                        <div class="date-list-subtitle">${stories.length} reshared stories from ${uniqueUsers.size} users</div>
+                    </div>
+                    <div class="date-expand-icon">▶</div>
+                </div>
+                <div class="date-users-container">
+                    <div class="date-inline-users" id="reshared-users-${date}">
+                        <!-- Users will be populated here -->
+                    </div>
+                </div>
+            `;
+            
+            // Add expand/collapse functionality
+            const header = dateItem.querySelector('.date-list-header');
+            header.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.toggleResharedUsersDateExpansion(dateItem, date, sortedUsers);
+            });
+            
+            resharedUsersStoriesList.appendChild(dateItem);
+        });
+    }
+    
+    toggleResharedUsersDateExpansion(dateItem, date, sortedUsers) {
+        const isExpanded = dateItem.classList.contains('expanded');
+        
+        if (isExpanded) {
+            // Collapse
+            dateItem.classList.remove('expanded');
+        } else {
+            // Expand and populate users if not already done
+            dateItem.classList.add('expanded');
+            
+            const usersContainer = dateItem.querySelector(`#reshared-users-${date}`);
+            if (usersContainer.children.length === 0) {
+                this.populateResharedInlineUsers(usersContainer, sortedUsers);
+            }
+        }
+    }
+    
+    populateResharedInlineUsers(container, sortedUsers) {
+        sortedUsers.forEach(([originalUsername, userStories]) => {
+            const userItem = document.createElement('div');
+            userItem.className = 'date-inline-user';
+            
+            const profilePic = this.getProfilePicture(originalUsername);
+            const imageCount = userStories.filter(s => s.type === 'image').length;
+            const videoCount = userStories.filter(s => s.type === 'video').length;
+            
+            // Build stats text
+            const stats = [];
+            if (imageCount > 0) stats.push(`${imageCount} photos`);
+            if (videoCount > 0) stats.push(`${videoCount} videos`);
+            const statsText = stats.join(' • ');
+            
+            userItem.innerHTML = `
+                <div class="date-inline-user-content">
+                    <div class="date-inline-avatar" style="${profilePic ? `background-image: url('${profilePic}');` : ''}"></div>
+                    <div class="date-inline-info">
+                        <div class="date-inline-name">@${originalUsername}</div>
+                        <div class="date-inline-stats">${userStories.length} stories${statsText ? ' • ' + statsText : ''} • Reshared by @medicalmedium</div>
+                    </div>
+                </div>
+                <button class="export-visual-btn" data-username="${originalUsername}" data-date="${container.id.replace('reshared-users-', '')}" title="Export Visual Experience">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14M5 18h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2z"></path>
+                    </svg>
+                    Export
+                </button>
+            `;
+            
+            userItem.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (e.target.closest('.export-visual-btn')) return; // Don't open if clicking export button
+                this.openResharedUserStories(originalUsername, userStories);
+            });
+            
+            // Add export visual experience functionality
+            const exportBtn = userItem.querySelector('.export-visual-btn');
+            exportBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const username = exportBtn.dataset.username;
+                const date = exportBtn.dataset.date;
+                this.exportVisualExperience(username, date);
+            });
+            
+            container.appendChild(userItem);
+        });
+    }
+    
+    openResharedUserStories(originalUsername, userStories) {
+        // Sort stories chronologically
+        const sortedStories = [...userStories].sort((a, b) => {
+            const dateCompare = a.date.localeCompare(b.date);
+            if (dateCompare !== 0) return dateCompare;
+            return a.filename.localeCompare(b.filename);
+        });
+        
+        // Open in story viewer, showing as reshared content
+        this.groupedStories = [{
+            username: originalUsername, // Show original user
+            stories: sortedStories
+        }];
+        this.currentGroupIndex = 0;
+        this.currentStories = sortedStories;
+        this.currentStoryIndex = 0;
+        this.showStoryModal();
     }
 }
 
